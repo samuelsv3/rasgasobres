@@ -49,8 +49,8 @@ body{background:radial-gradient(ellipse at 50% 28%,#3a3a44,#121216 60%,#08080a) 
 .stage{perspective:900px}
 .stage::before{width:340px;height:340px;background:radial-gradient(#ffe9b033,transparent 68%)}
 .pack{width:260px;height:451px;transform:rotateY(calc((var(--luz,35%) - 50%) * .25));filter:drop-shadow(0 26px 22px #000c)}
-.top,.body{background:linear-gradient(105deg,transparent calc(var(--luz) - 14%),#ffffff55 var(--luz),transparent calc(var(--luz) + 14%)),url(sobre.svg) 0 0/260px 451px;clip-path:none;border:0;padding:0;
- -webkit-mask:url(sobre.svg) 0 0/260px 451px;mask:url(sobre.svg) 0 0/260px 451px}
+.top,.body{background:linear-gradient(105deg,transparent calc(var(--luz) - 14%),#ffffff55 var(--luz),transparent calc(var(--luz) + 14%)),url(sobre.png) 0 0/260px 451px;clip-path:none;border:0;padding:0;
+ -webkit-mask:url(sobre.png) 0 0/260px 451px;mask:url(sobre.png) 0 0/260px 451px}
 .top{height:54px;color:transparent;border-bottom:1px dashed #fff9}
 .body{top:54px;background-position:0 0,0 -54px;-webkit-mask-position:0 -54px;mask-position:0 -54px;justify-content:flex-end;padding-bottom:88px;font-size:15px;gap:0;text-shadow:0 1px 3px #000}
 .body .emblem,.body b{display:none}
