@@ -157,12 +157,15 @@ function openPacks(packs, i) {
   if (i >= packs.length) return builder(pool);
   const reveal = () => {
     const cards = packs[i].map(c => cardEl(c, e => e.classList.remove("down"), "down"));
-    show(el("h2", { textContent: `Sobre ${i + 1} de ${packs.length}` }),
-      el("div", { className: "row" },
+    const pips = packs.map((_, j) => el("span", { className: "pip" + (j <= i ? " on" : ""), textContent: String(j + 1) }));
+    show(el("div", { className: "pack-head" },
+        el("h2", { textContent: `Sobre ${i + 1} de ${packs.length}` }),
+        el("div", { className: "pack-pips" }, ...pips)),
+      el("div", { className: "pack-actions" },
         btn("Girar todas", () => cards.forEach(c => c.classList.remove("down"))),
-        btn(i + 1 < packs.length ? "Siguiente sobre" : "Montar mazo", () => openPacks(packs, i + 1), "main"),
-        btn("Saltar animaciones", () => builder(pool))),
-      el("div", { className: "grid" }, ...cards));
+        btn("Saltar animaciones", () => builder(pool), "link"),
+        btn(i + 1 < packs.length ? "Siguiente sobre" : "Montar mazo", () => openPacks(packs, i + 1), "main")),
+      el("div", { className: "grid reveal" }, ...cards));
   };
   packScreen(`Sobre ${i + 1}`, reveal);
 }
@@ -182,7 +185,7 @@ function packScreen(label, done) {
     if (startX !== null && Math.abs(e.clientX - startX) > 90) open();
   };
   pack.onpointerup = () => { startX = null; };
-  show(wrap, el("div", { className: "row center" }, el("span", { textContent: "Desliza por arriba para rasgar" }), btn("Abrir sobre", open, "main")));
+  show(wrap, el("div", { className: "stage-actions" }, el("span", { className: "hint", textContent: "Desliza por arriba para rasgar" }), btn("Abrir sobre", open, "main")));
 }
 
 async function room(code) {
@@ -233,14 +236,27 @@ async function room(code) {
 function builder(pool) {
   localStorage.setItem("rsdeck", JSON.stringify(pool));
   const inDeck = pool.map(() => true);
-  const lands = { Plains: 0, Island: 0, Swamp: 0, Mountain: 0, Forest: 0 };
-  const labels = { Plains: "Llanura", Island: "Isla", Swamp: "Pantano", Mountain: "Montaña", Forest: "Bosque" };
+  const landInfo = [["Plains", "Llanura"], ["Island", "Isla"], ["Swamp", "Pantano"], ["Mountain", "Montaña"], ["Forest", "Bosque"]];
+  const lands = Object.fromEntries(landInfo.map(([k]) => [k, 0]));
   const total = () => inDeck.filter(Boolean).length + Object.values(lands).reduce((a, b) => a + b, 0);
-  const count = el("h2"), update = () => { count.textContent = `Tu mazo: ${total()} cartas (mínimo 40)`; };
+  const count = el("h2", { className: "deck-title" }), status = el("span", { className: "deck-status" });
+  const fill = el("span", { className: "deck-fill" });
+  const ticket = el("section", { className: "deck-ticket" });
+  const update = () => {
+    const t = total();
+    count.textContent = `Tu mazo: ${t} cartas`;
+    status.textContent = t >= 40 ? "Listo para jugar" : `Mínimo 40 · faltan ${40 - t}`;
+    ticket.classList.toggle("ok", t >= 40);
+    fill.style.width = Math.min(100, 100 * t / 40) + "%";
+  };
   const cards = pool.map((c, i) => cardEl(c, e => {
-    inDeck[i] = !inDeck[i]; e.style.opacity = inDeck[i] ? 1 : .35; update();
+    inDeck[i] = !inDeck[i];
+    e.classList.toggle("out", !inDeck[i]);
+    e.setAttribute("aria-pressed", String(inDeck[i]));
+    update();
   }));
-  const inputs = Object.keys(lands).map(k => el("label", {}, labels[k] + " ",
+  const inputs = landInfo.map(([k, label]) => el("label", { className: `land land-${k}` },
+    el("span", { className: "land-pip" }), el("span", { className: "land-name", textContent: label }),
     el("input", { type: "number", min: 0, max: 40, value: 0, size: 3,
       oninput: e => { lands[k] = Math.max(0, parseInt(e.target.value) || 0); update(); } })));
   const download = () => {
@@ -250,11 +266,17 @@ function builder(pool) {
     const text = Object.entries(n).map(([name, q]) => `${q} ${name}`).join("\n") + "\n";
     el("a", { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: "mazo.txt" }).click();
   };
+  ticket.append(
+    el("div", { className: "deck-top" }, count, status),
+    el("span", { className: "deck-bar" }, fill),
+    el("div", { className: "row" }, btn("Descargar .txt", download, "main"), btn("Volver al inicio", () => { location.href = location.pathname; })));
+  const landsBox = el("section", { className: "lands" },
+    el("span", { className: "panel-tag", textContent: "Tierras básicas" }),
+    el("div", { className: "land-grid" }, ...inputs));
   update();
-  show(count, el("p", { textContent: "Toca una carta para quitarla o devolverla. Añade las tierras básicas." }),
-    el("div", { className: "row" }, ...inputs),
-    el("div", { className: "row" }, btn("Descargar .txt", download, "main"), btn("Volver al inicio", () => { location.href = location.pathname; })),
-    el("div", { className: "grid" }, ...cards));
+  show(ticket,
+    el("p", { className: "hint builder-hint", textContent: "Toca una carta para quitarla o devolverla. Añade las tierras básicas." }),
+    landsBox, el("div", { className: "grid" }, ...cards));
 }
 
 const out = document.getElementById("logout");
