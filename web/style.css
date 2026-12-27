@@ -116,6 +116,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .card.rare:not(.down) .face::after,.card.mythic:not(.down) .face::after{content:"";position:absolute;inset:0;
  background:linear-gradient(115deg,transparent 30%,#fff6 45%,#7df4 55%,transparent 70%) var(--x,50%) 0/250% 100%;mix-blend-mode:screen}
 .card.sel{outline:4px solid var(--oro);border-radius:4.5%}
+.card.sel::before{content:"✓";position:absolute;top:6px;right:6px;z-index:4;width:24px;height:24px;display:grid;place-items:center;background:var(--oro);color:var(--tinta);border:2px solid var(--tinta);border-radius:50%;font:700 13px var(--mono);box-shadow:2px 2px 0 #07030d}
 .card.rare:not(.down),.card.mythic:not(.down){animation:pop .7s}
 @keyframes pop{50%{transform:scale(1.18);z-index:2}}
 .lupa{position:absolute;right:4px;bottom:4px;z-index:3;width:34px;height:34px;border-radius:50%;background:#000c;display:grid;place-items:center}
@@ -140,6 +141,7 @@ button.link:hover:not(:disabled){background:transparent;border-color:transparent
 .deck-title{margin:0;font-size:30px;color:var(--tinta)}
 .deck-status{font:700 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--tinta2)}
 .deck-ticket.ok .deck-status{color:#1e6b3b}
+.deck-ticket.warn .deck-status{color:#b03a2a}
 .deck-bar{display:block;height:12px;background:#1e112c22;border:2px solid var(--tinta);border-radius:2px;overflow:hidden}
 .deck-fill{display:block;height:100%;width:0;background:repeating-linear-gradient(45deg,var(--mitica) 0 8px,#ff8a6b 8px 16px);transition:width .25s}
 .deck-ticket.ok .deck-fill{background:repeating-linear-gradient(45deg,var(--oro) 0 8px,var(--oro-claro) 8px 16px)}

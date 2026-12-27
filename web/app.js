@@ -235,30 +235,15 @@ async function room(code) {
 
 function builder(pool) {
   localStorage.setItem("rsdeck", JSON.stringify(pool));
-  const inDeck = pool.map(() => true);
+  const inDeck = pool.map(() => false);
   const landInfo = [["Plains", "Llanura"], ["Island", "Isla"], ["Swamp", "Pantano"], ["Mountain", "Montaña"], ["Forest", "Bosque"]];
   const lands = Object.fromEntries(landInfo.map(([k]) => [k, 0]));
-  const total = () => inDeck.filter(Boolean).length + Object.values(lands).reduce((a, b) => a + b, 0);
+  const spells = () => inDeck.filter(Boolean).length;
+  const landTotal = () => Object.values(lands).reduce((a, b) => a + b, 0);
+  const total = () => spells() + landTotal();
   const count = el("h2", { className: "deck-title" }), status = el("span", { className: "deck-status" });
   const fill = el("span", { className: "deck-fill" });
   const ticket = el("section", { className: "deck-ticket" });
-  const update = () => {
-    const t = total();
-    count.textContent = `Tu mazo: ${t} cartas`;
-    status.textContent = t >= 40 ? "Listo para jugar" : `Mínimo 40 · faltan ${40 - t}`;
-    ticket.classList.toggle("ok", t >= 40);
-    fill.style.width = Math.min(100, 100 * t / 40) + "%";
-  };
-  const cards = pool.map((c, i) => cardEl(c, e => {
-    inDeck[i] = !inDeck[i];
-    e.classList.toggle("out", !inDeck[i]);
-    e.setAttribute("aria-pressed", String(inDeck[i]));
-    update();
-  }));
-  const inputs = landInfo.map(([k, label]) => el("label", { className: `land land-${k}` },
-    el("span", { className: "land-pip" }), el("span", { className: "land-name", textContent: label }),
-    el("input", { type: "number", min: 0, max: 40, value: 0, size: 3,
-      oninput: e => { lands[k] = Math.max(0, parseInt(e.target.value) || 0); update(); } })));
   const download = () => {
     const n = {};
     pool.forEach((c, i) => { if (inDeck[i]) n[c.name] = (n[c.name] || 0) + 1; });
@@ -266,16 +251,52 @@ function builder(pool) {
     const text = Object.entries(n).map(([name, q]) => `${q} ${name}`).join("\n") + "\n";
     el("a", { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: "mazo.txt" }).click();
   };
+  const dl = btn("Descargar .txt", download, "main");
+  const update = () => {
+    const t = total();
+    count.textContent = `Tu mazo: ${t} / 40`;
+    status.textContent = t === 40 ? "Listo para jugar" : t === 0 ? "Elige cartas y añade tierras" : `Faltan ${40 - t} cartas para 40`;
+    ticket.classList.toggle("ok", t === 40);
+    ticket.classList.remove("warn");
+    fill.style.width = (100 * t / 40) + "%";
+    dl.disabled = t !== 40;
+  };
+  const cards = pool.map((c, i) => {
+    const e = cardEl(c, e => {
+      if (!inDeck[i] && total() >= 40) {
+        ticket.classList.add("warn");
+        status.textContent = "Mazo completo: quita una carta o una tierra";
+        return;
+      }
+      inDeck[i] = !inDeck[i];
+      e.classList.toggle("sel", inDeck[i]);
+      e.setAttribute("aria-pressed", String(inDeck[i]));
+      update();
+    });
+    e.setAttribute("aria-pressed", "false");
+    return e;
+  });
+  const inputs = landInfo.map(([k, label]) => el("label", { className: `land land-${k}` },
+    el("span", { className: "land-pip" }), el("span", { className: "land-name", textContent: label }),
+    el("input", { type: "number", min: 0, max: 40, value: 0, size: 3,
+      oninput: e => {
+        const n = Math.max(0, parseInt(e.target.value) || 0);
+        const max = Math.max(0, 40 - spells() - (landTotal() - lands[k]));
+        lands[k] = Math.min(n, max);
+        if (n > max) e.target.value = max;
+        update();
+      } })));
   ticket.append(
+    el("span", { className: "panel-tag", textContent: "Mazo de 40 cartas" }),
     el("div", { className: "deck-top" }, count, status),
     el("span", { className: "deck-bar" }, fill),
-    el("div", { className: "row" }, btn("Descargar .txt", download, "main"), btn("Volver al inicio", () => { location.href = location.pathname; })));
+    el("div", { className: "row" }, dl, btn("Volver al inicio", () => { location.href = location.pathname; })));
   const landsBox = el("section", { className: "lands" },
     el("span", { className: "panel-tag", textContent: "Tierras básicas" }),
     el("div", { className: "land-grid" }, ...inputs));
   update();
   show(ticket,
-    el("p", { className: "hint builder-hint", textContent: "Toca una carta para quitarla o devolverla. Añade las tierras básicas." }),
+    el("p", { className: "hint builder-hint", textContent: "Toca las cartas que quieras incluir y reparte el hueco que quede con tierras básicas hasta sumar 40." }),
     landsBox, el("div", { className: "grid" }, ...cards));
 }
 
