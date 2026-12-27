@@ -1,0 +1,247 @@
+const main = document.getElementById("main"), msg = document.getElementById("msg");
+let me, timer, session = JSON.parse(sessionStorage.getItem("rs") || localStorage.getItem("rs") || "null"),
+  remember = !sessionStorage.getItem("rs"), hue = 280;
+const setHue = code => { hue = [...code].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) % 360; };
+
+function el(tag, props = {}, ...kids) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids.filter(Boolean));
+  return e;
+}
+const btn = (text, fn, cls = "") => el("button", { textContent: text, className: cls, type: "button", onclick: fn });
+const show = (...n) => { main.replaceChildren(...n.filter(Boolean)); };
+const say = t => { msg.textContent = t || ""; };
+
+async function http(path, body) {
+  const r = await fetch(CONFIG.url + path, { method: "POST", body: JSON.stringify(body),
+    headers: { "Content-Type": "application/json", apikey: CONFIG.key,
+      ...(session ? { Authorization: "Bearer " + session.access_token } : {}) } });
+  const text = await r.text(), data = text ? JSON.parse(text) : null;
+  if (!r.ok) throw new Error(data?.message || data?.msg || data?.error_description || "Error " + r.status);
+  return data;
+}
+function keep(data) {
+  session = data?.access_token ? { access_token: data.access_token, refresh_token: data.refresh_token, expires_at: data.expires_at } : null;
+  localStorage.removeItem("rs"); sessionStorage.removeItem("rs");
+  if (session) (remember ? localStorage : sessionStorage).setItem("rs", JSON.stringify(session));
+}
+let renewing;
+async function rpc(name, args = {}) {
+  if (session && session.expires_at * 1000 < Date.now() + 60000) {
+    const old = session; session = null;
+    renewing = http("/auth/v1/token?grant_type=refresh_token", { refresh_token: old.refresh_token })
+      .then(keep).catch(() => keep(null)).finally(() => { renewing = null; });
+  }
+  await renewing;
+  try { const d = await http("/rest/v1/rpc/" + name, args); return d; }
+  catch (e) { say(e.message); throw e; }
+}
+
+function auth() {
+  const email = el("input", { type: "email", placeholder: "Correo", autocomplete: "username", required: true });
+  const pw = el("input", { type: "password", placeholder: "Contraseña (10 o más)", minLength: 10, required: true });
+  const inv = el("input", { placeholder: "Código de invitación (solo para registrarte)" });
+  const rem = el("input", { type: "checkbox", checked: true });
+  const go = async signup => {
+    remember = rem.checked;
+    try {
+      keep(await http(signup ? "/auth/v1/signup" : "/auth/v1/token?grant_type=password",
+        { email: email.value, password: pw.value, ...(signup ? { data: { invite: inv.value.trim() } } : {}) }));
+    } catch (e) { return say(signup ? "No se pudo crear la cuenta. Revisa la invitación y la contraseña." : "Correo o contraseña incorrectos"); }
+    say(); boot();
+  };
+  const form = el("form", { className: "form", onsubmit: e => { e.preventDefault(); go(false); } },
+    email, pw, el("label", {}, rem, " Recordarme en este dispositivo"), el("button", { className: "main", textContent: "Entrar" }), inv, btn("Crear cuenta", () => go(true)));
+  show(el("h2", { textContent: "Entra a la mesa" }), form);
+}
+
+async function importSet(code) {
+  const get = async url => {
+    await new Promise(r => setTimeout(r, 500));
+    const r = await fetch(url);
+    if (r.status === 404) return { data: [] };
+    if (!r.ok) throw new Error("Scryfall no responde");
+    return r.json();
+  };
+  say("Importando, tarda unos segundos…");
+  const info = await get("https://api.scryfall.com/sets/" + encodeURIComponent(code));
+  const cards = [];
+  let url = "https://api.scryfall.com/cards/search?unique=cards&q=" + encodeURIComponent(`set:${code} is:booster -type:basic`);
+  while (url) {
+    const page = await get(url);
+    for (const c of page.data) {
+      const face = c.card_faces?.[0] || c;
+      cards.push({ name: c.layout === "split" ? c.name : c.name.split(" // ")[0],
+        img: (c.image_uris || face.image_uris)?.normal || "", rarity: c.rarity });
+    }
+    url = page.has_more ? page.next_page : null;
+  }
+  await rpc("import_set", { p_code: info.code, p_name: info.name, p_cards: cards });
+  await home();
+  say(`${info.name}: ${cards.length} cartas importadas`);
+}
+
+async function home() {
+  clearInterval(timer);
+  show(el("p", { textContent: "Cargando colecciones…" }));
+  const sets = await rpc("list_sets");
+  const set = el("select", {}, ...sets.map(s => el("option", { value: s.code, textContent: s.name })));
+  const picks = el("select", {},
+    el("option", { value: 2, textContent: "Pick-Two (2 cartas por turno)" }),
+    el("option", { value: 1, textContent: "Draft clásico (1 carta)" }));
+  const n = el("select", {}, ...[6, 5, 4, 3, 1].map(v => el("option", { value: v, textContent: v + " sobres" })));
+  const nodes = [
+    el("h2", { textContent: "Draft con amigos" }),
+    el("div", { className: "row" }, set, picks, btn("Crear sala", async () => {
+      const r = await rpc("create_room", { p_set: set.value, p_picks: +picks.value });
+      location.search = "?sala=" + r.code;
+    }, "main")),
+    el("h2", { textContent: "Sellado" }),
+    el("div", { className: "row" }, n, btn("Abrir sobres", async () => {
+      setHue(set.value);
+      const r = await rpc("sealed", { p_set: set.value, p_packs: +n.value });
+      localStorage.setItem("rsdeck", JSON.stringify(r.packs.flat()));
+      openPacks(r.packs, 0);
+    }, "main"))];
+  const saved = JSON.parse(localStorage.getItem("rsdeck") || "null");
+  if (saved) nodes.push(el("div", { className: "row" }, btn("Recuperar mis últimas cartas", () => builder(saved))));
+  if (me.admin) {
+    const code = el("input", { placeholder: "Código de colección (p. ej. fdn)" });
+    nodes.push(el("h2", { textContent: "Administración" }), el("div", { className: "row" },
+      btn("Crear invitación", async () => say("Invitación (7 días, un uso): " + (await rpc("create_invite")).code)),
+      code, btn("Importar colección", () => importSet(code.value.trim().toLowerCase()))));
+  }
+  show(...nodes);
+}
+
+function cardEl(c, onclick, cls = "") {
+  const face = el("span", { className: "face" }, el("img", { src: c.img, alt: c.name, loading: "lazy" }));
+  const e = el("button", { type: "button", className: `card ${c.rarity} ${cls}`, title: c.name },
+    el("span", { className: "inner" }, face, el("span", { className: "back" })));
+  e.onclick = () => onclick?.(e);
+  e.onpointermove = ev => face.style.setProperty("--x", (100 * ev.offsetX / e.clientWidth) + "%");
+  return e;
+}
+
+function openPacks(packs, i) {
+  const pool = packs.flat();
+  if (i >= packs.length) return builder(pool);
+  const reveal = () => {
+    const cards = packs[i].map(c => cardEl(c, e => e.classList.remove("down"), "down"));
+    show(el("h2", { textContent: `Sobre ${i + 1} de ${packs.length}` }),
+      el("div", { className: "row" },
+        btn("Girar todas", () => cards.forEach(c => c.classList.remove("down"))),
+        btn(i + 1 < packs.length ? "Siguiente sobre" : "Montar mazo", () => openPacks(packs, i + 1), "main"),
+        btn("Saltar animaciones", () => builder(pool))),
+      el("div", { className: "grid" }, ...cards));
+  };
+  packScreen(`Sobre ${i + 1}`, reveal);
+}
+
+function packScreen(label, done) {
+  let startX = null, opened = false;
+  const open = () => { if (opened) return; opened = true; wrap.classList.add("open"); setTimeout(done, 800); };
+  const pack = el("div", { className: "pack" },
+    el("div", { className: "top", textContent: "" }),
+    el("div", { className: "body" }, el("span", { className: "emblem" }),
+      el("b", { textContent: "Rasgasobres" }), el("span", { textContent: label })));
+  const wrap = el("div", { className: "stage" }, pack);
+  pack.style.setProperty("--tono", hue);
+  pack.onpointerdown = e => { startX = e.clientX; pack.setPointerCapture(e.pointerId); };
+  pack.onpointermove = e => {
+    pack.style.setProperty("--luz", (100 * e.offsetX / pack.clientWidth) + "%");
+    if (startX !== null && Math.abs(e.clientX - startX) > 90) open();
+  };
+  pack.onpointerup = () => { startX = null; };
+  show(wrap, el("div", { className: "row center" }, el("span", { textContent: "Desliza por arriba para rasgar" }), btn("Abrir sobre", open, "main")));
+}
+
+async function room(code) {
+  let seenRound = 0, last = "", busy = false;
+  const render = async () => {
+    const s = await rpc("room_state", { p_code: code });
+    setHue(code);
+    const key = JSON.stringify(s.pack.length && s.status === "drafting" ? { ...s, waiting: 0 } : s);
+    if (key === last || busy) return;
+    last = key;
+    if (s.status === "finished") { clearInterval(timer); return builder(s.pool); }
+    if (s.status === "waiting") {
+      const link = `${location.origin}${location.pathname}?sala=${code}`;
+      return show(el("h2", { textContent: `Sala de espera: ${s.players} de 8` }), el("p", { textContent: link }),
+        el("div", { className: "row" }, btn("Copiar enlace", () => navigator.clipboard.writeText(link)),
+          s.host ? btn("Empezar draft", () => rpc("start_room", { p_code: code }), "main") : el("span", { textContent: "Esperando al anfitrión" })));
+    }
+    const draw = () => {
+      const need = Math.min(s.picks, s.pack.length), chosen = [];
+      const ok = btn("Confirmar", async () => {
+        ok.disabled = true;
+        await rpc("pick", { p_code: code, p_cards: chosen, p_round: s.round, p_size: s.pack.length });
+        render();
+      }, "main");
+      ok.disabled = true;
+      const cards = s.pack.map((c, i) => cardEl(c, e => {
+        const at = chosen.indexOf(i);
+        if (at >= 0) chosen.splice(at, 1); else if (chosen.length < need) chosen.push(i);
+        e.classList.toggle("sel", chosen.includes(i));
+        ok.disabled = chosen.length !== need;
+      }));
+      show(el("h2", { textContent: `Sobre ${s.round} de 3` }),
+        el("p", { textContent: s.pack.length ? `Elige ${need}. Llevas ${s.pool.length} cartas.` : `Esperando a ${s.waiting} jugador(es)…` }),
+        s.pack.length ? ok : null, el("div", { className: "grid" }, ...cards),
+        el("h2", { textContent: "Tus cartas" }), el("p", { textContent: s.pool.map(c => c.name).join(", ") }));
+    };
+    if (s.round !== seenRound && s.pack.length) {
+      seenRound = s.round; busy = true;
+      return packScreen(`Sobre ${s.round}`, () => { busy = false; draw(); last = ""; });
+    }
+    draw();
+  };
+  await rpc("join_room", { p_code: code });
+  await render();
+  timer = setInterval(() => { if (!document.hidden) render().catch(() => {}); }, 2000);
+}
+
+function builder(pool) {
+  localStorage.setItem("rsdeck", JSON.stringify(pool));
+  const inDeck = pool.map(() => true);
+  const lands = { Plains: 0, Island: 0, Swamp: 0, Mountain: 0, Forest: 0 };
+  const labels = { Plains: "Llanura", Island: "Isla", Swamp: "Pantano", Mountain: "Montaña", Forest: "Bosque" };
+  const total = () => inDeck.filter(Boolean).length + Object.values(lands).reduce((a, b) => a + b, 0);
+  const count = el("h2"), update = () => { count.textContent = `Tu mazo: ${total()} cartas (mínimo 40)`; };
+  const cards = pool.map((c, i) => cardEl(c, e => {
+    inDeck[i] = !inDeck[i]; e.style.opacity = inDeck[i] ? 1 : .35; update();
+  }));
+  const inputs = Object.keys(lands).map(k => el("label", {}, labels[k] + " ",
+    el("input", { type: "number", min: 0, max: 40, value: 0, size: 3,
+      oninput: e => { lands[k] = Math.max(0, parseInt(e.target.value) || 0); update(); } })));
+  const download = () => {
+    const n = {};
+    pool.forEach((c, i) => { if (inDeck[i]) n[c.name] = (n[c.name] || 0) + 1; });
+    Object.entries(lands).forEach(([k, v]) => { if (v) n[k] = (n[k] || 0) + v; });
+    const text = Object.entries(n).map(([name, q]) => `${q} ${name}`).join("\n") + "\n";
+    el("a", { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: "mazo.txt" }).click();
+  };
+  update();
+  show(count, el("p", { textContent: "Toca una carta para quitarla o devolverla. Añade las tierras básicas." }),
+    el("div", { className: "row" }, ...inputs),
+    el("div", { className: "row" }, btn("Descargar .txt", download, "main"), btn("Volver al inicio", () => { location.href = location.pathname; })),
+    el("div", { className: "grid" }, ...cards));
+}
+
+const out = document.getElementById("logout");
+out.onclick = async () => {
+  // Anula la sesión también en el servidor, no solo en este navegador
+  await http("/auth/v1/logout?scope=local", {}).catch(() => {});
+  keep(null); location.href = location.pathname;
+};
+
+async function boot() {
+  if (!session) return auth();
+  try { me = await rpc("whoami"); } catch { keep(null); return auth(); }
+  out.hidden = false;
+  const code = new URLSearchParams(location.search).get("sala");
+  if (code) room(code).catch(() => show(btn("Volver al inicio", () => { location.href = location.pathname; })));
+  else home();
+}
+window.addEventListener("unhandledrejection", e => say(e.reason.message));
+boot();
