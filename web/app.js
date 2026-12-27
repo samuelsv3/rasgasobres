@@ -9,6 +9,7 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 const btn = (text, fn, cls = "") => el("button", { textContent: text, className: cls, type: "button", onclick: fn });
+const field = (text, input) => el("label", { className: "field" }, el("span", { textContent: text }), input);
 const show = (...n) => { main.replaceChildren(...n.filter(Boolean)); };
 const say = t => { msg.textContent = t || ""; };
 
@@ -38,9 +39,9 @@ async function rpc(name, args = {}) {
 }
 
 function auth() {
-  const email = el("input", { type: "email", placeholder: "Correo", autocomplete: "username", required: true });
-  const pw = el("input", { type: "password", placeholder: "Contraseña (10 o más)", minLength: 10, required: true });
-  const inv = el("input", { placeholder: "Código de invitación (solo para registrarte)" });
+  const email = el("input", { type: "email", placeholder: "tu@correo.es", autocomplete: "username", required: true });
+  const pw = el("input", { type: "password", placeholder: "10 caracteres o más", autocomplete: "current-password", minLength: 10, required: true });
+  const inv = el("input", { placeholder: "Código de invitación", autocomplete: "off" });
   const rem = el("input", { type: "checkbox", checked: true });
   const go = async signup => {
     remember = rem.checked;
@@ -50,9 +51,19 @@ function auth() {
     } catch (e) { return say(signup ? "No se pudo crear la cuenta. Revisa la invitación y la contraseña." : "Correo o contraseña incorrectos"); }
     say(); boot();
   };
-  const form = el("form", { className: "form", onsubmit: e => { e.preventDefault(); go(false); } },
-    email, pw, el("label", {}, rem, " Recordarme en este dispositivo"), el("button", { className: "main", textContent: "Entrar" }), inv, btn("Crear cuenta", () => go(true)));
-  show(el("h2", { textContent: "Entra a la mesa" }), form);
+  show(el("section", { className: "auth" },
+    el("span", { className: "auth-tag", textContent: "Mesa privada · Acceso" }),
+    el("div", { className: "auth-head" },
+      el("span", { className: "auth-star" }),
+      el("h2", { textContent: "Entra a la mesa" }),
+      el("p", { className: "hint", textContent: "Inicia sesión para abrir sobres y jugar tus drafts." })),
+    el("form", { className: "form", onsubmit: e => { e.preventDefault(); go(false); } },
+      field("Correo", email), field("Contraseña", pw),
+      el("label", { className: "check" }, rem, " Recordarme en este dispositivo"),
+      el("button", { className: "main", type: "submit", textContent: "Entrar" })),
+    el("details", { className: "signup" },
+      el("summary", { textContent: "Crear cuenta con invitación" }),
+      el("div", { className: "form" }, field("Código de invitación", inv), btn("Crear cuenta", () => go(true))))));
 }
 
 async function importSet(code) {
@@ -83,33 +94,50 @@ async function importSet(code) {
 
 async function home() {
   clearInterval(timer);
-  show(el("p", { textContent: "Cargando colecciones…" }));
+  show(el("p", { className: "hint", textContent: "Cargando colecciones…" }));
   const sets = await rpc("list_sets");
-  const set = el("select", {}, ...sets.map(s => el("option", { value: s.code, textContent: s.name })));
+  const setSelect = () => el("select", {}, ...sets.map(s => el("option", { value: s.code, textContent: s.name })));
+  const draftSet = setSelect(), sealedSet = setSelect();
   const picks = el("select", {},
     el("option", { value: 2, textContent: "Pick-Two (2 cartas por turno)" }),
     el("option", { value: 1, textContent: "Draft clásico (1 carta)" }));
   const n = el("select", {}, ...[6, 5, 4, 3, 1].map(v => el("option", { value: v, textContent: v + " sobres" })));
-  const nodes = [
-    el("h2", { textContent: "Draft con amigos" }),
-    el("div", { className: "row" }, set, picks, btn("Crear sala", async () => {
-      const r = await rpc("create_room", { p_set: set.value, p_picks: +picks.value });
+  const saved = JSON.parse(localStorage.getItem("rsdeck") || "null");
+  const draft = el("section", { className: "panel panel-draft" },
+    el("span", { className: "panel-tag", textContent: "01 / Draft" }),
+    el("h3", { textContent: "Draft con amigos" }),
+    el("p", { className: "panel-desc", textContent: "Crea una sala, comparte el enlace y elegid cartas por turnos." }),
+    field("Colección", draftSet), field("Modalidad", picks),
+    btn("Crear sala", async () => {
+      const r = await rpc("create_room", { p_set: draftSet.value, p_picks: +picks.value });
       location.search = "?sala=" + r.code;
-    }, "main")),
-    el("h2", { textContent: "Sellado" }),
-    el("div", { className: "row" }, n, btn("Abrir sobres", async () => {
-      setHue(set.value);
-      const r = await rpc("sealed", { p_set: set.value, p_packs: +n.value });
+    }, "main"));
+  const sealed = el("section", { className: "panel panel-sealed" },
+    el("span", { className: "panel-tag", textContent: "02 / Sellado" }),
+    el("h3", { textContent: "Sellado" }),
+    el("p", { className: "panel-desc", textContent: "Abre sobres y monta tu mazo con las cartas que te toquen." }),
+    field("Colección", sealedSet), field("Sobres", n),
+    btn("Abrir sobres", async () => {
+      setHue(sealedSet.value);
+      const r = await rpc("sealed", { p_set: sealedSet.value, p_packs: +n.value });
       localStorage.setItem("rsdeck", JSON.stringify(r.packs.flat()));
       openPacks(r.packs, 0);
-    }, "main"))];
-  const saved = JSON.parse(localStorage.getItem("rsdeck") || "null");
-  if (saved) nodes.push(el("div", { className: "row" }, btn("Recuperar mis últimas cartas", () => builder(saved))));
+    }, "main"),
+    saved ? btn("Recuperar mis últimas cartas", () => builder(saved)) : null);
+  const nodes = [
+    el("div", { className: "home-head" },
+      el("h2", { textContent: "Elige tu partida" }),
+      el("p", { className: "hint", textContent: "Abre sobres para un sellado o crea una sala de draft con amigos." })),
+    el("div", { className: "panels" }, draft, sealed)];
   if (me.admin) {
     const code = el("input", { placeholder: "Código de colección (p. ej. fdn)" });
-    nodes.push(el("h2", { textContent: "Administración" }), el("div", { className: "row" },
-      btn("Crear invitación", async () => say("Invitación (7 días, un uso): " + (await rpc("create_invite")).code)),
-      code, btn("Importar colección", () => importSet(code.value.trim().toLowerCase()))));
+    nodes.push(el("section", { className: "panel panel-admin" },
+      el("span", { className: "panel-tag", textContent: "Admin" }),
+      el("h3", { textContent: "Administración" }),
+      el("p", { className: "panel-desc", textContent: "Invita a más jugadores o importa una colección de Scryfall." }),
+      el("div", { className: "row" },
+        btn("Crear invitación", async () => say("Invitación (7 días, un uso): " + (await rpc("create_invite")).code)),
+        code, btn("Importar colección", () => importSet(code.value.trim().toLowerCase())))));
   }
   show(...nodes);
 }
@@ -129,12 +157,15 @@ function openPacks(packs, i) {
   if (i >= packs.length) return builder(pool);
   const reveal = () => {
     const cards = packs[i].map(c => cardEl(c, e => e.classList.remove("down"), "down"));
-    show(el("h2", { textContent: `Sobre ${i + 1} de ${packs.length}` }),
-      el("div", { className: "row" },
+    const pips = packs.map((_, j) => el("span", { className: "pip" + (j <= i ? " on" : ""), textContent: String(j + 1) }));
+    show(el("div", { className: "pack-head" },
+        el("h2", { textContent: `Sobre ${i + 1} de ${packs.length}` }),
+        el("div", { className: "pack-pips" }, ...pips)),
+      el("div", { className: "pack-actions" },
         btn("Girar todas", () => cards.forEach(c => c.classList.remove("down"))),
-        btn(i + 1 < packs.length ? "Siguiente sobre" : "Montar mazo", () => openPacks(packs, i + 1), "main"),
-        btn("Saltar animaciones", () => builder(pool))),
-      el("div", { className: "grid" }, ...cards));
+        btn("Saltar animaciones", () => builder(pool), "link"),
+        btn(i + 1 < packs.length ? "Siguiente sobre" : "Montar mazo", () => openPacks(packs, i + 1), "main")),
+      el("div", { className: "grid reveal" }, ...cards));
   };
   packScreen(`Sobre ${i + 1}`, reveal);
 }
@@ -154,7 +185,7 @@ function packScreen(label, done) {
     if (startX !== null && Math.abs(e.clientX - startX) > 90) open();
   };
   pack.onpointerup = () => { startX = null; };
-  show(wrap, el("div", { className: "row center" }, el("span", { textContent: "Desliza por arriba para rasgar" }), btn("Abrir sobre", open, "main")));
+  show(wrap, el("div", { className: "stage-actions" }, el("span", { className: "hint", textContent: "Desliza por arriba para rasgar" }), btn("Abrir sobre", open, "main")));
 }
 
 async function room(code) {
@@ -204,17 +235,15 @@ async function room(code) {
 
 function builder(pool) {
   localStorage.setItem("rsdeck", JSON.stringify(pool));
-  const inDeck = pool.map(() => true);
-  const lands = { Plains: 0, Island: 0, Swamp: 0, Mountain: 0, Forest: 0 };
-  const labels = { Plains: "Llanura", Island: "Isla", Swamp: "Pantano", Mountain: "Montaña", Forest: "Bosque" };
-  const total = () => inDeck.filter(Boolean).length + Object.values(lands).reduce((a, b) => a + b, 0);
-  const count = el("h2"), update = () => { count.textContent = `Tu mazo: ${total()} cartas (mínimo 40)`; };
-  const cards = pool.map((c, i) => cardEl(c, e => {
-    inDeck[i] = !inDeck[i]; e.style.opacity = inDeck[i] ? 1 : .35; update();
-  }));
-  const inputs = Object.keys(lands).map(k => el("label", {}, labels[k] + " ",
-    el("input", { type: "number", min: 0, max: 40, value: 0, size: 3,
-      oninput: e => { lands[k] = Math.max(0, parseInt(e.target.value) || 0); update(); } })));
+  const inDeck = pool.map(() => false);
+  const landInfo = [["Plains", "Llanura"], ["Island", "Isla"], ["Swamp", "Pantano"], ["Mountain", "Montaña"], ["Forest", "Bosque"]];
+  const lands = Object.fromEntries(landInfo.map(([k]) => [k, 0]));
+  const spells = () => inDeck.filter(Boolean).length;
+  const landTotal = () => Object.values(lands).reduce((a, b) => a + b, 0);
+  const total = () => spells() + landTotal();
+  const count = el("h2", { className: "deck-title" }), status = el("span", { className: "deck-status" });
+  const fill = el("span", { className: "deck-fill" });
+  const ticket = el("section", { className: "deck-ticket" });
   const download = () => {
     const n = {};
     pool.forEach((c, i) => { if (inDeck[i]) n[c.name] = (n[c.name] || 0) + 1; });
@@ -222,11 +251,53 @@ function builder(pool) {
     const text = Object.entries(n).map(([name, q]) => `${q} ${name}`).join("\n") + "\n";
     el("a", { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: "mazo.txt" }).click();
   };
+  const dl = btn("Descargar .txt", download, "main");
+  const update = () => {
+    const t = total();
+    count.textContent = `Tu mazo: ${t} / 40`;
+    status.textContent = t === 40 ? "Listo para jugar" : t === 0 ? "Elige cartas y añade tierras" : `Faltan ${40 - t} cartas para 40`;
+    ticket.classList.toggle("ok", t === 40);
+    ticket.classList.remove("warn");
+    fill.style.width = (100 * t / 40) + "%";
+    dl.disabled = t !== 40;
+  };
+  const cards = pool.map((c, i) => {
+    const e = cardEl(c, e => {
+      if (!inDeck[i] && total() >= 40) {
+        ticket.classList.add("warn");
+        status.textContent = "Mazo completo: quita una carta o una tierra";
+        return;
+      }
+      inDeck[i] = !inDeck[i];
+      e.classList.toggle("sel", inDeck[i]);
+      e.setAttribute("aria-pressed", String(inDeck[i]));
+      update();
+    });
+    e.setAttribute("aria-pressed", "false");
+    return e;
+  });
+  const inputs = landInfo.map(([k, label]) => el("label", { className: `land land-${k}` },
+    el("span", { className: "land-pip" }), el("span", { className: "land-name", textContent: label }),
+    el("input", { type: "number", min: 0, max: 40, value: 0, size: 3,
+      oninput: e => {
+        const n = Math.max(0, parseInt(e.target.value) || 0);
+        const max = Math.max(0, 40 - spells() - (landTotal() - lands[k]));
+        lands[k] = Math.min(n, max);
+        if (n > max) e.target.value = max;
+        update();
+      } })));
+  ticket.append(
+    el("span", { className: "panel-tag", textContent: "Mazo de 40 cartas" }),
+    el("div", { className: "deck-top" }, count, status),
+    el("span", { className: "deck-bar" }, fill),
+    el("div", { className: "row" }, dl, btn("Volver al inicio", () => { location.href = location.pathname; })));
+  const landsBox = el("section", { className: "lands" },
+    el("span", { className: "panel-tag", textContent: "Tierras básicas" }),
+    el("div", { className: "land-grid" }, ...inputs));
   update();
-  show(count, el("p", { textContent: "Toca una carta para quitarla o devolverla. Añade las tierras básicas." }),
-    el("div", { className: "row" }, ...inputs),
-    el("div", { className: "row" }, btn("Descargar .txt", download, "main"), btn("Volver al inicio", () => { location.href = location.pathname; })),
-    el("div", { className: "grid" }, ...cards));
+  show(ticket,
+    el("p", { className: "hint builder-hint", textContent: "Toca las cartas que quieras incluir y reparte el hueco que quede con tierras básicas hasta sumar 40." }),
+    landsBox, el("div", { className: "grid" }, ...cards));
 }
 
 const out = document.getElementById("logout");
