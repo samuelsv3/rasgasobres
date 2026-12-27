@@ -119,6 +119,7 @@ function cardEl(c, onclick, cls = "") {
   const e = el("button", { type: "button", className: `card ${c.rarity} ${cls}`, title: c.name },
     el("span", { className: "inner" }, face, el("span", { className: "back" })));
   e.onclick = () => onclick?.(e);
+  addZoom(e, c);
   e.onpointermove = ev => face.style.setProperty("--x", (100 * ev.offsetX / e.clientWidth) + "%");
   return e;
 }
@@ -245,3 +246,16 @@ async function boot() {
 }
 window.addEventListener("unhandledrejection", e => say(e.reason.message));
 boot();
+
+function addZoom(card, c) {
+  const lupa = el("span", { className: "lupa", textContent: "🔍", title: "Ampliar " + c.name });
+  lupa.onclick = ev => {
+    ev.stopPropagation();
+    const close = () => { zoom.remove(); removeEventListener("keydown", esc); };
+    const esc = k => { if (k.key === "Escape") close(); };
+    const zoom = el("div", { className: "zoom", onclick: close }, el("img", { src: c.img, alt: c.name }));
+    addEventListener("keydown", esc);
+    document.body.append(zoom);
+  };
+  card.append(lupa);
+}

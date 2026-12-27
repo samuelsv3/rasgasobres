@@ -54,3 +54,8 @@ body{background:radial-gradient(ellipse at 50% 28%,#3a3a44,#121216 60%,#08080a) 
 .top{height:54px;color:transparent;border-bottom:1px dashed #fff9}
 .body{top:54px;background-position:0 0,0 -54px;-webkit-mask-position:0 -54px;mask-position:0 -54px;justify-content:flex-end;padding-bottom:88px;font-size:15px;gap:0;text-shadow:0 1px 3px #000}
 .body .emblem,.body b{display:none}
+
+.lupa{position:absolute;right:4px;bottom:4px;z-index:3;width:34px;height:34px;border-radius:50%;background:#000c;display:grid;place-items:center}
+.card.down .lupa{display:none}
+.zoom{position:fixed;inset:0;z-index:20;background:#000e;display:grid;place-items:center;padding:12px}
+.zoom img{width:min(100%,488px);max-height:95vh;object-fit:contain;border-radius:4.5%}
