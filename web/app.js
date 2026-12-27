@@ -52,6 +52,7 @@ function auth() {
     say(); boot();
   };
   show(el("section", { className: "auth" },
+    el("span", { className: "auth-tag", textContent: "Mesa privada · Acceso" }),
     el("div", { className: "auth-head" },
       el("span", { className: "auth-star" }),
       el("h2", { textContent: "Entra a la mesa" }),
@@ -103,6 +104,7 @@ async function home() {
   const n = el("select", {}, ...[6, 5, 4, 3, 1].map(v => el("option", { value: v, textContent: v + " sobres" })));
   const saved = JSON.parse(localStorage.getItem("rsdeck") || "null");
   const draft = el("section", { className: "panel panel-draft" },
+    el("span", { className: "panel-tag", textContent: "01 / Draft" }),
     el("h3", { textContent: "Draft con amigos" }),
     el("p", { className: "panel-desc", textContent: "Crea una sala, comparte el enlace y elegid cartas por turnos." }),
     field("Colección", draftSet), field("Modalidad", picks),
@@ -111,6 +113,7 @@ async function home() {
       location.search = "?sala=" + r.code;
     }, "main"));
   const sealed = el("section", { className: "panel panel-sealed" },
+    el("span", { className: "panel-tag", textContent: "02 / Sellado" }),
     el("h3", { textContent: "Sellado" }),
     el("p", { className: "panel-desc", textContent: "Abre sobres y monta tu mazo con las cartas que te toquen." }),
     field("Colección", sealedSet), field("Sobres", n),
@@ -129,6 +132,7 @@ async function home() {
   if (me.admin) {
     const code = el("input", { placeholder: "Código de colección (p. ej. fdn)" });
     nodes.push(el("section", { className: "panel panel-admin" },
+      el("span", { className: "panel-tag", textContent: "Admin" }),
       el("h3", { textContent: "Administración" }),
       el("p", { className: "panel-desc", textContent: "Invita a más jugadores o importa una colección de Scryfall." }),
       el("div", { className: "row" },
