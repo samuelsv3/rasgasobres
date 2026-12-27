@@ -6,3 +6,4 @@ Versionado MAYOR.MENOR.PARCHE, con una etiqueta de git por versión (`git tag v0
 
 ## 0.1.0
 - Primera versión: login con invitación, sellado, salas de draft y descarga del mazo.
+- Primer despliegue.
