@@ -9,6 +9,7 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 const btn = (text, fn, cls = "") => el("button", { textContent: text, className: cls, type: "button", onclick: fn });
+const field = (text, input) => el("label", { className: "field" }, el("span", { textContent: text }), input);
 const show = (...n) => { main.replaceChildren(...n.filter(Boolean)); };
 const say = t => { msg.textContent = t || ""; };
 
@@ -38,9 +39,9 @@ async function rpc(name, args = {}) {
 }
 
 function auth() {
-  const email = el("input", { type: "email", placeholder: "Correo", autocomplete: "username", required: true });
-  const pw = el("input", { type: "password", placeholder: "Contraseña (10 o más)", minLength: 10, required: true });
-  const inv = el("input", { placeholder: "Código de invitación (solo para registrarte)" });
+  const email = el("input", { type: "email", placeholder: "tu@correo.es", autocomplete: "username", required: true });
+  const pw = el("input", { type: "password", placeholder: "10 caracteres o más", autocomplete: "current-password", minLength: 10, required: true });
+  const inv = el("input", { placeholder: "Código de invitación", autocomplete: "off" });
   const rem = el("input", { type: "checkbox", checked: true });
   const go = async signup => {
     remember = rem.checked;
@@ -50,9 +51,18 @@ function auth() {
     } catch (e) { return say(signup ? "No se pudo crear la cuenta. Revisa la invitación y la contraseña." : "Correo o contraseña incorrectos"); }
     say(); boot();
   };
-  const form = el("form", { className: "form", onsubmit: e => { e.preventDefault(); go(false); } },
-    email, pw, el("label", {}, rem, " Recordarme en este dispositivo"), el("button", { className: "main", textContent: "Entrar" }), inv, btn("Crear cuenta", () => go(true)));
-  show(el("h2", { textContent: "Entra a la mesa" }), form);
+  show(el("section", { className: "auth" },
+    el("div", { className: "auth-head" },
+      el("span", { className: "auth-star" }),
+      el("h2", { textContent: "Entra a la mesa" }),
+      el("p", { className: "hint", textContent: "Inicia sesión para abrir sobres y jugar tus drafts." })),
+    el("form", { className: "form", onsubmit: e => { e.preventDefault(); go(false); } },
+      field("Correo", email), field("Contraseña", pw),
+      el("label", { className: "check" }, rem, " Recordarme en este dispositivo"),
+      el("button", { className: "main", type: "submit", textContent: "Entrar" })),
+    el("details", { className: "signup" },
+      el("summary", { textContent: "Crear cuenta con invitación" }),
+      el("div", { className: "form" }, field("Código de invitación", inv), btn("Crear cuenta", () => go(true))))));
 }
 
 async function importSet(code) {
@@ -83,33 +93,47 @@ async function importSet(code) {
 
 async function home() {
   clearInterval(timer);
-  show(el("p", { textContent: "Cargando colecciones…" }));
+  show(el("p", { className: "hint", textContent: "Cargando colecciones…" }));
   const sets = await rpc("list_sets");
-  const set = el("select", {}, ...sets.map(s => el("option", { value: s.code, textContent: s.name })));
+  const setSelect = () => el("select", {}, ...sets.map(s => el("option", { value: s.code, textContent: s.name })));
+  const draftSet = setSelect(), sealedSet = setSelect();
   const picks = el("select", {},
     el("option", { value: 2, textContent: "Pick-Two (2 cartas por turno)" }),
     el("option", { value: 1, textContent: "Draft clásico (1 carta)" }));
   const n = el("select", {}, ...[6, 5, 4, 3, 1].map(v => el("option", { value: v, textContent: v + " sobres" })));
-  const nodes = [
-    el("h2", { textContent: "Draft con amigos" }),
-    el("div", { className: "row" }, set, picks, btn("Crear sala", async () => {
-      const r = await rpc("create_room", { p_set: set.value, p_picks: +picks.value });
+  const saved = JSON.parse(localStorage.getItem("rsdeck") || "null");
+  const draft = el("section", { className: "panel panel-draft" },
+    el("h3", { textContent: "Draft con amigos" }),
+    el("p", { className: "panel-desc", textContent: "Crea una sala, comparte el enlace y elegid cartas por turnos." }),
+    field("Colección", draftSet), field("Modalidad", picks),
+    btn("Crear sala", async () => {
+      const r = await rpc("create_room", { p_set: draftSet.value, p_picks: +picks.value });
       location.search = "?sala=" + r.code;
-    }, "main")),
-    el("h2", { textContent: "Sellado" }),
-    el("div", { className: "row" }, n, btn("Abrir sobres", async () => {
-      setHue(set.value);
-      const r = await rpc("sealed", { p_set: set.value, p_packs: +n.value });
+    }, "main"));
+  const sealed = el("section", { className: "panel panel-sealed" },
+    el("h3", { textContent: "Sellado" }),
+    el("p", { className: "panel-desc", textContent: "Abre sobres y monta tu mazo con las cartas que te toquen." }),
+    field("Colección", sealedSet), field("Sobres", n),
+    btn("Abrir sobres", async () => {
+      setHue(sealedSet.value);
+      const r = await rpc("sealed", { p_set: sealedSet.value, p_packs: +n.value });
       localStorage.setItem("rsdeck", JSON.stringify(r.packs.flat()));
       openPacks(r.packs, 0);
-    }, "main"))];
-  const saved = JSON.parse(localStorage.getItem("rsdeck") || "null");
-  if (saved) nodes.push(el("div", { className: "row" }, btn("Recuperar mis últimas cartas", () => builder(saved))));
+    }, "main"),
+    saved ? btn("Recuperar mis últimas cartas", () => builder(saved)) : null);
+  const nodes = [
+    el("div", { className: "home-head" },
+      el("h2", { textContent: "Elige tu partida" }),
+      el("p", { className: "hint", textContent: "Abre sobres para un sellado o crea una sala de draft con amigos." })),
+    el("div", { className: "panels" }, draft, sealed)];
   if (me.admin) {
     const code = el("input", { placeholder: "Código de colección (p. ej. fdn)" });
-    nodes.push(el("h2", { textContent: "Administración" }), el("div", { className: "row" },
-      btn("Crear invitación", async () => say("Invitación (7 días, un uso): " + (await rpc("create_invite")).code)),
-      code, btn("Importar colección", () => importSet(code.value.trim().toLowerCase()))));
+    nodes.push(el("section", { className: "panel panel-admin" },
+      el("h3", { textContent: "Administración" }),
+      el("p", { className: "panel-desc", textContent: "Invita a más jugadores o importa una colección de Scryfall." }),
+      el("div", { className: "row" },
+        btn("Crear invitación", async () => say("Invitación (7 días, un uso): " + (await rpc("create_invite")).code)),
+        code, btn("Importar colección", () => importSet(code.value.trim().toLowerCase())))));
   }
   show(...nodes);
 }

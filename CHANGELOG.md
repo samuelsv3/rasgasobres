@@ -4,6 +4,8 @@ Versionado MAYOR.MENOR.PARCHE, con una etiqueta de git por versión (`git tag v0
 ## 0.1.1
 - Casilla "Recordarme", cierre de sesión en el servidor y límite de sellado.
 - La imagen del sobre usa `web/sobre.png` en lugar de `web/sobre.svg`.
+- Diseño renovado: login con tarjeta e invitación desplegable, inicio con paneles de Draft y Sellado, cabecera fija y estilos unificados sin recursos externos.
+- Tipografía y paleta renovadas: serif Palatino/Georgia para títulos, sistema para texto, verdes profundos y acentos dorados, con foco y estados de botones más claros.
 
 ## 0.1.0
 - Primera versión: login con invitación, sellado, salas de draft y descarga del mazo.

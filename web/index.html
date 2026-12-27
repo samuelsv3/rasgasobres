@@ -4,16 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b1411">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://cards.scryfall.io; connect-src https://*.supabase.co http://127.0.0.1:54321 https://api.scryfall.com; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Rasgasobres</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header><strong>Rasgasobres</strong><button id="logout" hidden>Salir</button></header>
+<header><strong class="brand"><span class="brand-star" aria-hidden="true">✦</span>Rasgasobres</strong><button id="logout" class="ghost" hidden>Salir</button></header>
 <p id="msg" role="alert"></p>
 <main id="main"></main>
-<footer style="text-align:center;font-size:12px;padding:16px">Proyecto de aficionados, no oficial ni afiliado a Wizards of the Coast. Cartas servidas por Scryfall.</footer>
+<footer class="site">Proyecto de aficionados, no oficial ni afiliado a Wizards of the Coast. Cartas servidas por Scryfall.</footer>
 <script src="config.js"></script>
 <script src="app.js"></script>
 </body>
